@@ -6,8 +6,9 @@ import tempfile
 from pathlib import Path
 
 MODES = {"read_write", "read_only", "blocked"}
-CONFIG_PATH = Path.home() / ".nexus" / "permissions.json"
-DEFAULT_WORKSPACE = Path.home() / "nexus_test"
+from .state import STATE_DIR, DEFAULT_WORKSPACE
+
+CONFIG_PATH = STATE_DIR / "permissions.json"
 
 
 class PathDenied(ValueError):
@@ -33,7 +34,7 @@ def safe_path(value):
             if p.drive.startswith("\\\\") or p.drive.startswith("//"):
                 raise PathDenied("Network and device paths are not supported.")
             for part in p.parts[1:]:
-                if (part.endswith((" ", ".")) or Path(part).is_reserved()
+                if (part.endswith((" ", ".")) or (os.path.isreserved(part) if hasattr(os.path, "isreserved") else Path(part).is_reserved())
                         or any(c in '<>:"|?*' for c in part)):
                     raise PathDenied("Invalid or reserved Windows path component.")
         for part in (*reversed(p.parents), p):

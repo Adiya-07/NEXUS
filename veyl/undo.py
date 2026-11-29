@@ -12,7 +12,9 @@ from pathlib import Path
 from .path_policy import AccessPolicy, PathDenied, safe_path
 from .recovery import recoverable_delete
 
-UNDO_ROOT = Path.home() / ".nexus" / "undo"
+from .state import STATE_DIR
+
+UNDO_ROOT = STATE_DIR / "undo"
 SUPPORTED = {"move_file", "rename_file", "copy_file"}
 
 

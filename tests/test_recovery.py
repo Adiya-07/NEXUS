@@ -5,8 +5,8 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from nexus.recovery import recoverable_delete, list_recovery, restore_file, cleanup_expired, handle_recovery, set_pinned, retention_days, _entry
-from nexus.path_policy import AccessPolicy, PathDenied
+from veyl.recovery import recoverable_delete, list_recovery, restore_file, cleanup_expired, handle_recovery, set_pinned, retention_days, _entry
+from veyl.path_policy import AccessPolicy, PathDenied
 
 
 class RecoveryTests(unittest.TestCase):
@@ -19,8 +19,8 @@ class RecoveryTests(unittest.TestCase):
         self.file = self.work / "example.txt"
         self.file.write_bytes(b"test data")
         self.policy = AccessPolicy({str(self.work): "read_write"})
-        for p in (patch("nexus.recovery.RECOVERY_ROOT", root / "recovery"),
-                  patch("nexus.recovery.AccessPolicy.load", return_value=self.policy)):
+        for p in (patch("veyl.recovery.RECOVERY_ROOT", root / "recovery"),
+                  patch("veyl.recovery.AccessPolicy.load", return_value=self.policy)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -59,7 +59,7 @@ class RecoveryTests(unittest.TestCase):
             restore_file("../outside")
 
     def test_failed_move_keeps_original(self):
-        with patch("nexus.recovery.os.rename", side_effect=OSError("failure")):
+        with patch("veyl.recovery.os.rename", side_effect=OSError("failure")):
             with self.assertRaises(OSError):
                 recoverable_delete(str(self.file))
         self.assertEqual(self.file.read_bytes(), b"test data")

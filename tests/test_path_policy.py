@@ -3,10 +3,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from nexus.path_policy import AccessPolicy, PathDenied, prepare_paths
-from nexus.permission_commands import parse_permission, handle_permission
-from nexus.executor import execute_tool_call
-from nexus.tools import search_files, list_directory
+from veyl.path_policy import AccessPolicy, PathDenied, prepare_paths
+from veyl.permission_commands import parse_permission, handle_permission
+from veyl.executor import execute_tool_call
+from veyl.tools import search_files, list_directory
 
 
 class PathPolicyTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class PathPolicyTests(unittest.TestCase):
                 prepare_paths(name, args, self.policy)
 
     def test_search_and_list_filter(self):
-        with patch("nexus.tools.AccessPolicy.load", return_value=self.policy):
+        with patch("veyl.tools.AccessPolicy.load", return_value=self.policy):
             self.assertEqual(search_files(str(self.allowed), "*.txt"), [str(self.source)])
             self.assertEqual(list_directory(str(self.allowed)), [str(self.source)])
 
@@ -71,8 +71,8 @@ class PathPolicyTests(unittest.TestCase):
             self.policy.check(link / "secret.txt")
 
     def test_blocked_before_action_confirmation(self):
-        with patch("nexus.executor.AccessPolicy.load", return_value=self.policy), \
-             patch("nexus.executor.confirm") as confirm, patch("nexus.executor._log"):
+        with patch("veyl.executor.AccessPolicy.load", return_value=self.policy), \
+             patch("veyl.executor.confirm") as confirm, patch("veyl.executor._log"):
             result = execute_tool_call("delete_file", {"path": str(self.private / "secret.txt")})
             self.assertIn("Path blocked", result["error"])
             confirm.assert_not_called()
@@ -85,7 +85,7 @@ class PathPolicyTests(unittest.TestCase):
         self.assertIsNone(parse_permission("What if I block D:/Finance?"))
 
     def test_confirmation_required(self):
-        with patch("nexus.permission_commands.AccessPolicy.load", return_value=self.policy), \
+        with patch("veyl.permission_commands.AccessPolicy.load", return_value=self.policy), \
              patch.object(AccessPolicy, "save") as save:
             request = f"Restrict your access to {self.source}"
             handle_permission(request, ask=lambda _: "no", show=lambda _: None)

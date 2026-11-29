@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from nexus.language import normalize_read_command, parse_file_intent, run_file_intent
-from nexus.path_policy import AccessPolicy, PathDenied
+from veyl.language import normalize_read_command, parse_file_intent, run_file_intent
+from veyl.path_policy import AccessPolicy, PathDenied
 
 
 class LanguageTests(unittest.TestCase):
@@ -58,15 +58,15 @@ class LanguageTests(unittest.TestCase):
             self.assertIsNone(self.parse(text))
 
     def test_shared_executor(self):
-        with patch("nexus.language.AccessPolicy.load", return_value=self.policy), \
-             patch("nexus.language.DEFAULT_WORKSPACE", self.root), \
-             patch("nexus.language.execute_tool_call", return_value={"error": "User declined"}) as run:
+        with patch("veyl.language.AccessPolicy.load", return_value=self.policy), \
+             patch("veyl.language.DEFAULT_WORKSPACE", self.root), \
+             patch("veyl.language.execute_tool_call", return_value={"error": "User declined"}) as run:
             self.assertEqual(run_file_intent("rename notes.txt to study.txt"), "User declined")
             run.assert_called_once_with("rename_file", {"source": str(self.file), "new_name": "study.txt"})
 
     def test_missing_file_never_calls_executor(self):
-        with patch("nexus.language.AccessPolicy.load", return_value=self.policy), \
-             patch("nexus.language.DEFAULT_WORKSPACE", self.root), \
-             patch("nexus.language.execute_tool_call") as run:
+        with patch("veyl.language.AccessPolicy.load", return_value=self.policy), \
+             patch("veyl.language.DEFAULT_WORKSPACE", self.root), \
+             patch("veyl.language.execute_tool_call") as run:
             self.assertIn("File not found", run_file_intent("rename missing.txt to study.txt"))
             run.assert_not_called()

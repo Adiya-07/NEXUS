@@ -10,7 +10,9 @@ from pathlib import Path
 
 from .path_policy import AccessPolicy, PathDenied, safe_path
 
-RECOVERY_ROOT = Path.home() / ".nexus" / "recovery"
+from .state import STATE_DIR
+
+RECOVERY_ROOT = STATE_DIR / "recovery"
 DEFAULT_RETENTION = 7
 
 

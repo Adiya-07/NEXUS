@@ -1,20 +1,21 @@
 """
-tools.py — The fixed, whitelisted set of actions NEXUS can take.
+tools.py — The fixed, whitelisted set of actions VEYL can take.
 
 CRITICAL DESIGN RULE: the AI never generates or runs raw shell commands.
 It can only ever request a call to one of these pre-written, tested
 functions, with typed arguments. This file is the entire "surface area"
-of what NEXUS is capable of doing to the filesystem — keep it small and
+of what VEYL is capable of doing to the filesystem — keep it small and
 review every addition carefully.
 """
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 from datetime import datetime
 
 from .permissions import RiskTier
-from .path_policy import AccessPolicy
+from .path_policy import AccessPolicy, PathDenied, prepare_paths, safe_path
 from .recovery import recoverable_delete
 
 
@@ -66,31 +67,66 @@ def create_file(path: str) -> str:
     return str(p)
 
 
+def _publish_new(source, destination):
+    """Publish a file without replacing an existing target."""
+    if os.name == "nt":
+        os.rename(source, destination)
+    else:
+        os.link(source, destination)
+        source.unlink()
+
+
+def _move_new(source, destination):
+    source, destination = safe_path(source), safe_path(destination)
+    if source.stat().st_dev != destination.parent.stat().st_dev:
+        raise PathDenied("Cross-volume move is not supported safely; original left unchanged.")
+    _publish_new(source, destination)
+
+
 def move_file(source: str, destination_folder: str) -> str:
-    """Move a single file into a destination folder (folder must exist or will be created)."""
-    src = Path(source).expanduser()
-    dest_dir = Path(destination_folder).expanduser()
+    """Move one file without overwriting; same-volume only."""
+    args = prepare_paths("move_file", {"source": source, "destination_folder": destination_folder}, AccessPolicy.load())
+    src = Path(args["source"])
+    dest_dir = Path(args["destination_folder"])
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / src.name
-    shutil.move(str(src), str(dest))
+    dest = AccessPolicy.load().check(dest_dir / src.name, write=True)
+    _move_new(src, dest)
     return str(dest)
 
 
 def copy_file(source: str, destination_folder: str) -> str:
-    """Copy a single file into a destination folder."""
-    src = Path(source).expanduser()
-    dest_dir = Path(destination_folder).expanduser()
+    """Stage a complete copy and publish it without overwriting."""
+    args = prepare_paths("copy_file", {"source": source, "destination_folder": destination_folder}, AccessPolicy.load())
+    src = Path(args["source"])
+    dest_dir = Path(args["destination_folder"])
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / src.name
-    shutil.copy2(str(src), str(dest))
-    return str(dest)
+    dest = AccessPolicy.load().check(dest_dir / src.name, write=True)
+    staging = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=dest_dir, delete=False) as stream:
+            staging = Path(stream.name)
+            with src.open("rb") as original:
+                shutil.copyfileobj(original, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        shutil.copystat(src, staging)
+        dest = AccessPolicy.load().check(dest, write=True)
+        _publish_new(staging, dest)
+        return str(dest)
+    finally:
+        if staging is not None and staging.exists():
+            staging.unlink()
 
 
 def rename_file(source: str, new_name: str) -> str:
-    """Rename a file in place (keeps it in the same directory)."""
-    src = Path(source).expanduser()
-    dest = src.parent / new_name
-    src.rename(dest)
+    """Rename a file without overwriting another file."""
+    from .validation import validate_arguments
+    args = validate_arguments("rename_file", {"source": source, "new_name": new_name},
+                              TOOL_REGISTRY["rename_file"]["input_schema"])
+    args = prepare_paths("rename_file", args, AccessPolicy.load())
+    src = Path(args["source"])
+    dest = AccessPolicy.load().check(src.parent / args["new_name"], write=True)
+    _move_new(src, dest)
     return str(dest)
 
 

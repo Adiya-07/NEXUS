@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from nexus.semantic import run_semantic
-from nexus.path_policy import AccessPolicy
+from veyl.semantic import run_semantic
+from veyl.path_policy import AccessPolicy
 
 
 class SemanticTests(unittest.TestCase):

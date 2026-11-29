@@ -10,17 +10,22 @@ from pathlib import Path
 
 from .tools import TOOL_REGISTRY
 from .undo import capture_before, record_success
-from .path_policy import AccessPolicy, PathDenied, prepare_paths
+from .path_policy import AccessPolicy, PathDenied, prepare_paths, safe_path
+from .state import STATE_DIR
 from .validation import ArgumentValidationError, validate_arguments
 from .permissions import confirm, PermissionDenied, describe_plan
 
-LOG_PATH = Path.home() / ".nexus" / "history.jsonl"
+LOG_PATH = STATE_DIR / "history.jsonl"
 
 
 def _log(entry: dict) -> None:
-    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOG_PATH, "a") as f:
-        f.write(json.dumps(entry) + "\n")
+    try:
+        path = safe_path(LOG_PATH)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with safe_path(path).open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+    except (OSError, ValueError) as exc:
+        print(f"Warning: action history could not be written: {exc}")
 
 
 def execute_tool_call(name: str, args: object) -> dict:
@@ -113,7 +118,14 @@ def print_history(limit: int = 20) -> None:
     if not LOG_PATH.exists():
         print("No history yet.")
         return
-    lines = LOG_PATH.read_text().strip().splitlines()[-limit:]
+    try:
+        lines = safe_path(LOG_PATH).read_text(encoding="utf-8").strip().splitlines()[-limit:]
+    except (OSError, ValueError) as exc:
+        print(f"History unavailable: {exc}")
+        return
     for line in lines:
-        entry = json.loads(line)
-        print(f"[{entry['timestamp']}] {entry['status']:>16} — {entry['action']}")
+        try:
+            entry = json.loads(line)
+            print(f"[{entry['timestamp']}] {entry['status']:>16} — {entry['action']}")
+        except (ValueError, TypeError, KeyError):
+            print("Skipped invalid history entry.")

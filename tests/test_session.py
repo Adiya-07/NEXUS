@@ -4,10 +4,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch, Mock
 
-from nexus.session import SessionContext
-from nexus.semantic import run_semantic
-from nexus.path_policy import AccessPolicy, PathDenied
-from nexus.undo import list_undo
+from veyl.session import SessionContext
+from veyl.semantic import run_semantic
+from veyl.path_policy import AccessPolicy, PathDenied
+from veyl.undo import list_undo
 
 
 class SessionTests(unittest.TestCase):
@@ -20,11 +20,11 @@ class SessionTests(unittest.TestCase):
         self.file = self.work / "demo.txt"
         self.file.write_text("demo")
         self.policy = AccessPolicy({str(self.work): "read_write"})
-        for mock in (patch("nexus.undo.UNDO_ROOT", root / "undo"),
-                     patch("nexus.recovery.RECOVERY_ROOT", root / "recovery"),
-                     patch("nexus.executor.AccessPolicy.load", return_value=self.policy),
-                     patch("nexus.executor.confirm", return_value=True),
-                     patch("nexus.executor._log")):
+        for mock in (patch("veyl.undo.UNDO_ROOT", root / "undo"),
+                     patch("veyl.recovery.RECOVERY_ROOT", root / "recovery"),
+                     patch("veyl.executor.AccessPolicy.load", return_value=self.policy),
+                     patch("veyl.executor.confirm", return_value=True),
+                     patch("veyl.executor._log")):
             mock.start()
             self.addCleanup(mock.stop)
         self.context = SessionContext()
