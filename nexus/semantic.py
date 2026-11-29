@@ -16,12 +16,15 @@ FIELDS = {"rename": ("target", "destination"), "move": ("target", "destination")
           "search": ("target", "destination")}
 INTENTS = set(FIELDS) | set(READ_COMMANDS) | {"clarify"}
 NEGATION = re.compile(r"\b(?:don't|do not|dont|never|cancel|stop|instead of|not)\b", re.I)
-BULK = re.compile(r"^(?:all|everything|anything|them|it|this|that|files|folders|every file)$", re.I)
+BULK = re.compile(r"^(?:all|everything|anything|them|files|folders|every file)$", re.I)
+REFERENCE = re.compile(r"^(?:it|that file|this file|that|this)$", re.I)
 PROMPT = """Classify the latest user request. Return only a JSON object with exactly
 three string fields: intent, target, destination. Intent must be one of:
 rename, move, copy, delete, list, create_folder, search, recycle_bin,
 undo_history, permissions, history, clarify.
 For file/folder references and new names copy the exact words from the user;
+For a pronoun such as it or that file, copy that literal reference as target.
+Python will resolve it if a verified session file exists.
 never generate paths, expand home directories, fix filename spelling, add
 extensions, or assume a file. For search, target is the literal filename
 glob and destination is the folder. Unused fields must be empty strings.
@@ -92,10 +95,15 @@ def resolve_file(reference, policy, workspace, write):
     raise PathDenied(f"File not found: {reference!r}. No action taken.")
 
 
-def prepare_intent(data, policy, workspace):
+def prepare_intent(data, policy, workspace, context=None):
     intent, target, dest = data["intent"], data["target"], data["destination"]
     if intent in {"rename", "move", "copy", "delete"}:
-        source = resolve_file(target, policy, workspace, intent != "copy")
+        if REFERENCE.fullmatch(target):
+            if context is None:
+                raise PathDenied("Specify the file you mean.")
+            source = context.resolve(write=intent != "copy")
+        else:
+            source = resolve_file(target, policy, workspace, intent != "copy")
         if intent == "delete":
             return "delete_file", {"path": str(source)}
         if intent == "rename":
@@ -114,7 +122,7 @@ def prepare_intent(data, policy, workspace):
     raise PathDenied("Please clarify one file operation at a time.")
 
 
-def run_semantic(text, classify, read_command, policy=None, workspace=None, execute=execute_tool_call):
+def run_semantic(text, classify, read_command, policy=None, workspace=None, execute=execute_tool_call, context=None):
     """One model inference, then Python resolution and shared executor."""
     try:
         if NEGATION.search(text):
@@ -128,7 +136,7 @@ def run_semantic(text, classify, read_command, policy=None, workspace=None, exec
             return "Please specify one operation and the exact file or folder you mean."
         policy = AccessPolicy.load() if policy is None else policy
         workspace = DEFAULT_WORKSPACE if workspace is None else workspace
-        call = prepare_intent(data, policy, workspace)
+        call = prepare_intent(data, policy, workspace, context)
         result = execute(*call)
         return str(result.get("error", result.get("result")))
     except (OSError, ValueError, RuntimeError, TypeError) as exc:
