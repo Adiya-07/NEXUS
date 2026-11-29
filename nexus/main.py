@@ -19,6 +19,7 @@ from .permission_commands import handle_permission
 from .recovery import handle_recovery, cleanup_expired
 from .undo import handle_undo
 from .language import normalize_read_command, run_file_intent
+from .semantic import run_semantic, NEGATION
 from .path_policy import AccessPolicy, DEFAULT_WORKSPACE, PathDenied
 
 
@@ -55,7 +56,12 @@ def main():
     print(f"AI model: {planner.model} | Fast path enabled")
     print("Type recycle bin to list deleted files; restore <ID> to recover one.")
     print("Type undo list to see reversible file operations; undo <ID> to reverse one.")
-    messages = []
+    def read_command(command):
+        if command == 'history':
+            print_history()
+        else:
+            handle_permission(command) or handle_recovery(command) or handle_undo(command)
+
 
     while True:
         try:
@@ -79,18 +85,18 @@ def main():
             continue
 
         if handle_permission(user_input):
-            messages.clear()
             continue
 
         if handle_recovery(user_input):
-            messages.clear()
             continue
 
         if handle_undo(user_input):
-            messages.clear()
             continue
 
         started = perf_counter()
+        if NEGATION.search(user_input):
+            print('No action taken. Please clarify your request.')
+            continue
         try:
             fast_result = run_file_intent(user_input)
             if fast_result is None:
@@ -101,52 +107,17 @@ def main():
         if fast_result is not None:
             print(f"\nveyl> {fast_result}")
             print(f"[Python | {perf_counter() - started:.2f}s elapsed, including confirmation]")
-            # Keep the direct result for later conversational references.
-            messages.extend([{"role": "user", "content": user_input},
-                             {"role": "assistant", "content": fast_result}])
+
             continue
 
-        messages.append({"role": "user", "content": user_input})
-        ai_seconds = 0.0
-        ai_calls = 0
-
-        # Loop until the model stops requesting tool calls and gives a final answer.
-        max_steps = 10  # safety valve against local-model loops
-        for _ in range(max_steps):
-            try:
-                ai_started = perf_counter()
-                ai_calls += 1
-                assistant_msg = planner.run_turn(messages)
-                ai_seconds += perf_counter() - ai_started
-            except Exception as e:
-                ai_seconds += perf_counter() - ai_started
-                print(f"\nveyl> (error talking to Ollama: {e})")
-                break
-
-            messages.append(assistant_msg)
-
-            content = assistant_msg.get("content", "")
-            if content and content.strip():
-                print(f"\nveyl> {content.strip()}")
-
-            tool_calls = assistant_msg.get("tool_calls") or []
-            if not tool_calls:
-                break  # model gave a final answer, no more tools to run.
-
-            for call in tool_calls:
-                fn = call["function"]
-                name = fn.get("name")
-                args = fn.get("arguments")
-
-                outcome = execute_tool_call(name, args)
-                messages.append({
-                    "role": "tool",
-                    "tool_name": name,
-                    "content": str(outcome.get("result", outcome.get("error", ""))),
-                })
-        else:
-            print("\nveyl> (stopped after too many steps — try rephrasing your request)")
-        print(f"[AI | {ai_seconds:.2f}s inference | {ai_calls} calls | {perf_counter() - started:.2f}s total]")
+        try:
+            result = run_semantic(user_input, planner.classify, read_command)
+            print(f"\nveyl> {result}")
+            print(f"[AI intent + Python | {perf_counter() - started:.2f}s elapsed, including confirmation]")
+        except (KeyboardInterrupt, EOFError):
+            print("\nAction cancelled.")
+        except Exception as exc:
+            print(f"\nIntent processing failed: {exc}. No additional action attempted.")
 
 
 if __name__ == "__main__":
