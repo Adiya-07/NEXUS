@@ -207,6 +207,11 @@ def prepare_paths(name, args, policy):
             _directory(p)
         _creation_parents(policy, p)
         result["path"] = str(p)
+    elif name == "create_file":
+        p = policy.check(args["path"], write=True)
+        _new_target(p)
+        _directory(p.parent)
+        result["path"] = str(p)
     elif name == "delete_file":
         p = policy.check(args["path"], write=True)
         _file(p)
