@@ -83,11 +83,12 @@ class SessionContext:
             raise
 
     def handle(self, text, show=print):
-        command = " ".join(text.lower().split()).rstrip("?! .")
+        raw = " ".join(text.lower().split())
+        command = raw.rstrip("?! .")
         if command in {"forget that", "clear context", "forget context"}:
             self.clear()
             return "Session context cleared."
-        if UNDO_REQUEST.fullmatch(command):
+        if UNDO_REQUEST.fullmatch(raw) and not raw.endswith("?"):
             try:
                 return self.undo_latest(show=show)
             except (OSError, ValueError, RuntimeError, TypeError) as exc:
