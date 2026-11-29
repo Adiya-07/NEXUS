@@ -38,6 +38,12 @@ class SessionContext:
                     self.undo_id = undo_id
                 except (OSError, ValueError, RuntimeError, TypeError):
                     self.clear()
+        if "error" not in outcome and name == "create_file":
+            try:
+                self.path = AccessPolicy.load().check(outcome["result"])
+                self.fingerprint = _fingerprint(self.path)
+            except (OSError, ValueError, RuntimeError, TypeError, KeyError):
+                self.clear()
         return outcome
 
     def resolve(self, write=False):
@@ -77,7 +83,7 @@ class SessionContext:
             raise
 
     def handle(self, text, show=print):
-        command = " ".join(text.lower().split())
+        command = " ".join(text.lower().split()).rstrip("?! .")
         if command in {"forget that", "clear context", "forget context"}:
             self.clear()
             return "Session context cleared."
