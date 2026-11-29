@@ -3,11 +3,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from nexus.executor import execute_tool_call
-from nexus.path_policy import AccessPolicy, PathDenied
-from nexus.undo import list_undo, undo_action, handle_undo
-from nexus.recovery import list_recovery
-from nexus.tools import TOOL_REGISTRY
+from veyl.executor import execute_tool_call
+from veyl.path_policy import AccessPolicy, PathDenied
+from veyl.undo import list_undo, undo_action, handle_undo
+from veyl.recovery import list_recovery
+from veyl.tools import TOOL_REGISTRY
 
 
 class UndoTests(unittest.TestCase):
@@ -23,11 +23,11 @@ class UndoTests(unittest.TestCase):
         self.folder.mkdir()
         self.policy = AccessPolicy({str(self.work): "read_write"})
         for mock in (
-            patch("nexus.undo.UNDO_ROOT", root / "undo"),
-            patch("nexus.recovery.RECOVERY_ROOT", root / "recovery"),
-            patch("nexus.executor.AccessPolicy.load", return_value=self.policy),
-            patch("nexus.executor.confirm", return_value=True),
-            patch("nexus.executor._log"),
+            patch("veyl.undo.UNDO_ROOT", root / "undo"),
+            patch("veyl.recovery.RECOVERY_ROOT", root / "recovery"),
+            patch("veyl.executor.AccessPolicy.load", return_value=self.policy),
+            patch("veyl.executor.confirm", return_value=True),
+            patch("veyl.executor._log"),
         ):
             mock.start()
             self.addCleanup(mock.stop)
@@ -112,7 +112,7 @@ class UndoTests(unittest.TestCase):
         self.assertFalse(self.source.exists())
 
     def test_declined_action_has_no_undo_record(self):
-        with patch("nexus.executor.confirm", return_value=False):
+        with patch("veyl.executor.confirm", return_value=False):
             execute_tool_call("rename_file", {"source": str(self.source), "new_name": "renamed.txt"})
         self.assertEqual(list_undo(), [])
 
