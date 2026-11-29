@@ -24,6 +24,7 @@ from pathlib import Path
 import ollama
 
 from .tools import ollama_tool_schemas
+from .semantic import PROMPT
 
 MODEL = os.environ.get("VEYL_MODEL", os.environ.get("NEXUS_MODEL", "qwen2.5:3b"))
 
@@ -50,6 +51,14 @@ class OllamaPlanner:
     def __init__(self, model: str | None = None):
         self.model = model or MODEL
         self.tools = ollama_tool_schemas()
+
+    def classify(self, text):
+        response = ollama.chat(model=self.model,
+                               messages=[{"role": "system", "content": PROMPT},
+                                         {"role": "user", "content": text}],
+                               format="json", options={"temperature": 0, "num_ctx": 2048, "num_predict": 200},
+                               keep_alive="5m")
+        return response["message"]["content"]
 
     def run_turn(self, messages: list[dict]) -> dict:
         """Send the conversation so far to the local model and get back its
