@@ -95,3 +95,37 @@ class SessionTests(unittest.TestCase):
         dest = self.rename()
         self.context.execute("list_directory", {"directory": str(self.work)})
         self.assertEqual(self.context.resolve(), dest)
+
+    def test_create_then_reference(self):
+        target = self.work / "new.txt"
+        self.assertIn("result", self.context.execute("create_file", {"path": str(target)}))
+        self.assertEqual(self.context.resolve(), target)
+        result = run_semantic("rename it to created.txt",
+            lambda _: json.dumps({"intent": "rename", "target": "it", "destination": "created.txt"}),
+            Mock(), self.policy, self.work, self.context.execute, self.context)
+        self.assertIn("Undo ID", result)
+        self.assertTrue((self.work / "created.txt").is_file())
+
+    def test_create_never_overwrites(self):
+        result = self.context.execute("create_file", {"path": str(self.file)})
+        self.assertIn("error", result)
+        self.assertEqual(self.file.read_text(), "demo")
+
+    def test_location_punctuation(self):
+        dest = self.rename()
+        self.assertIn(str(dest), self.context.handle("where is it now?"))
+
+    def test_semantic_location_nested(self):
+        folder = self.work / "backup"
+        folder.mkdir()
+        target = folder / "nested.txt"
+        target.write_text("sample")
+        result = run_semantic("yo where is nested.txt",
+            lambda _: json.dumps({"intent": "locate", "target": "nested.txt", "destination": ""}),
+            Mock(), self.policy, self.work, self.context.execute, self.context)
+        self.assertIn(str(target), result)
+
+    def test_question_not_undo_authorization(self):
+        dest = self.rename()
+        self.assertIsNone(self.context.handle("undo?"))
+        self.assertTrue(dest.exists())
