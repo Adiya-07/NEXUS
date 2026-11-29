@@ -3,9 +3,9 @@
 import unittest
 from unittest.mock import patch
 
-from nexus.executor import execute_tool_call
-from nexus.tools import TOOL_REGISTRY
-from nexus.validation import ArgumentValidationError, validate_arguments
+from veyl.executor import execute_tool_call
+from veyl.tools import TOOL_REGISTRY
+from veyl.validation import ArgumentValidationError, validate_arguments
 
 
 class ValidationTests(unittest.TestCase):
@@ -60,7 +60,7 @@ class ValidationTests(unittest.TestCase):
                     self.validate("rename_file", {"source": "a.txt", "new_name": name})
 
     def test_invalid_call_never_reaches_permission_or_tool(self):
-        with patch("nexus.executor.confirm") as confirm, patch("nexus.executor._log") as log:
+        with patch("veyl.executor.confirm") as confirm, patch("veyl.executor._log") as log:
             with patch.dict(TOOL_REGISTRY["delete_file"], {"fn": lambda **_: self.fail("Tool executed")}):
                 result = execute_tool_call("delete_file", {"path": None})
             self.assertIn("Invalid arguments", result["error"])
@@ -68,7 +68,7 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(log.call_args.args[0]["status"], "invalid_arguments")
 
     def test_valid_call_still_requires_permission(self):
-        with patch("nexus.executor.confirm", return_value=False) as confirm, patch("nexus.executor._log"), patch("nexus.executor.AccessPolicy.load"), patch("nexus.executor.prepare_paths", side_effect=lambda name, args, policy: args):
+        with patch("veyl.executor.confirm", return_value=False) as confirm, patch("veyl.executor._log"), patch("veyl.executor.AccessPolicy.load"), patch("veyl.executor.prepare_paths", side_effect=lambda name, args, policy: args):
             with patch.dict(TOOL_REGISTRY["delete_file"], {"fn": lambda **_: self.fail("Tool executed")}):
                 result = execute_tool_call("delete_file", {"path": "a.txt"})
             confirm.assert_called_once()
