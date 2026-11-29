@@ -1,9 +1,9 @@
 """
 main.py — VEYL CLI entry point, running on a free local Ollama model.
 
-Run with: python -m nexus.main
+Run with: python -m veyl.main
 Requires Ollama installed and running locally, with a tool-capable model
-pulled (see nexus/ollama_planner.py for setup instructions).
+pulled (see veyl/ollama_planner.py for setup instructions).
 
 This is Phase 1 of VEYL: natural-language file operations only, with a
 full permission/confirmation layer. No raw shell execution, no app control
@@ -46,7 +46,7 @@ def main():
             policy.check(DEFAULT_WORKSPACE, write=True).mkdir(exist_ok=True)
     except (PathDenied, OSError) as exc:
         print(f"Workspace unavailable: {exc}")
-    print("Type 'permissions' to view access rules. Default workspace: ~/nexus_test")
+    print(f"Type 'permissions' to view access rules. Default workspace: {DEFAULT_WORKSPACE}")
     try:
         planner = OllamaPlanner()
     except Exception as e:
@@ -115,6 +115,7 @@ def main():
             if fast_result is None:
                 fast_result = run_fast_command(user_input, execute=context.execute)
         except (KeyboardInterrupt, EOFError):
+            context.clear()
             print("\nAction cancelled.")
             continue
         if fast_result is not None:
@@ -128,8 +129,10 @@ def main():
             print(f"\nveyl> {result}")
             print(f"[AI intent + Python | {perf_counter() - started:.2f}s elapsed, including confirmation]")
         except (KeyboardInterrupt, EOFError):
+            context.clear()
             print("\nAction cancelled.")
         except Exception as exc:
+            context.clear()
             print(f"\nIntent processing failed: {exc}. No additional action attempted.")
 
 
