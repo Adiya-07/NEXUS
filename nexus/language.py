@@ -78,7 +78,8 @@ def parse_file_intent(text, policy=None, workspace=None):
     return verb + "_file", {"source": str(source), "destination_folder": str(folder)}
 
 
-def run_file_intent(text):
+def run_file_intent(text, execute=None):
+    execute = execute_tool_call if execute is None else execute
     match = _PATTERN.fullmatch(text.strip())
     if match and _unquote(match["src"]).lower() in {"all", "everything", "anything", "them"}:
         return "Bulk operations are not supported. Please specify one file."
@@ -88,5 +89,5 @@ def run_file_intent(text):
         return f"Path blocked or unavailable: {exc}"
     if call is None:
         return None
-    outcome = execute_tool_call(*call)
+    outcome = execute(*call)
     return str(outcome.get("error", outcome.get("result")))

@@ -58,6 +58,14 @@ def create_folder(path: str) -> str:
     return str(p)
 
 
+def create_file(path: str) -> str:
+    """Create a new empty regular file; never overwrite or create parents."""
+    p = AccessPolicy.load().check(path, write=True)
+    with p.open("xb"):
+        pass
+    return str(p)
+
+
 def move_file(source: str, destination_folder: str) -> str:
     """Move a single file into a destination folder (folder must exist or will be created)."""
     src = Path(source).expanduser()
@@ -124,6 +132,16 @@ TOOL_REGISTRY = {
         "fn": create_folder,
         "tier": RiskTier.REVERSIBLE_WRITE,
         "description": "Create a new folder (including parent folders if needed).",
+        "input_schema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+    },
+    "create_file": {
+        "fn": create_file,
+        "tier": RiskTier.REVERSIBLE_WRITE,
+        "description": "Create a new empty file, without overwriting.",
         "input_schema": {
             "type": "object",
             "properties": {"path": {"type": "string"}},

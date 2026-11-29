@@ -17,6 +17,7 @@ class ValidationTests(unittest.TestCase):
             "search_files": {"directory": ".", "pattern": "*.pdf"},
             "list_directory": {"directory": "."},
             "create_folder": {"path": "College"},
+            "create_file": {"path": "notes.txt"},
             "copy_file": {"source": "a.txt", "destination_folder": "College"},
             "move_file": {"source": "a.txt", "destination_folder": "College"},
             "rename_file": {"source": "a.txt", "new_name": "b.txt"},

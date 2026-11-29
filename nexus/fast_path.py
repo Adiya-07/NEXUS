@@ -44,13 +44,14 @@ def parse_fast_command(text):
     return None
 
 
-def run_fast_command(text):
+def run_fast_command(text, execute=None):
     """Use the shared executor and report its actual result, without Ollama."""
+    execute = execute_tool_call if execute is None else execute
     call = parse_fast_command(text)
     if call is None:
         return None
     tool, args = call
-    outcome = execute_tool_call(tool, args)
+    outcome = execute(tool, args)
     if "error" in outcome:
         return str(outcome["error"])
     result = outcome.get("result")

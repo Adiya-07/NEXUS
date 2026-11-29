@@ -94,7 +94,7 @@ def execute_tool_call(name: str, args: object) -> dict:
             "undo_warning": undo_warning,
         })
         if undo_id:
-            return {"result": f"{result}\nUndo ID: {undo_id}"}
+            return {"result": f"{result}\nUndo ID: {undo_id}", "undo_id": undo_id}
         if undo_warning:
             return {"result": f"{result}\n{undo_warning}"}
         return {"result": result}

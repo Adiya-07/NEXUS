@@ -20,6 +20,7 @@ from .recovery import handle_recovery, cleanup_expired
 from .undo import handle_undo
 from .language import normalize_read_command, run_file_intent
 from .semantic import run_semantic, NEGATION
+from .session import SessionContext
 from .path_policy import AccessPolicy, DEFAULT_WORKSPACE, PathDenied
 
 
@@ -56,6 +57,7 @@ def main():
     print(f"AI model: {planner.model} | Fast path enabled")
     print("Type recycle bin to list deleted files; restore <ID> to recover one.")
     print("Type undo list to see reversible file operations; undo <ID> to reverse one.")
+    context = SessionContext()
     def read_command(command):
         if command == 'history':
             print_history()
@@ -85,22 +87,33 @@ def main():
             continue
 
         if handle_permission(user_input):
+            context.clear()
             continue
 
         if handle_recovery(user_input):
+            if user_input.lower() not in {'recycle bin', 'recovery', 'list recovery'}:
+                context.clear()
+            continue
+
+        contextual = context.handle(user_input)
+        if contextual is not None:
+            print(contextual)
             continue
 
         if handle_undo(user_input):
+            if user_input.lower() != 'undo list':
+                context.clear()
             continue
 
         started = perf_counter()
         if NEGATION.search(user_input):
+            context.clear()
             print('No action taken. Please clarify your request.')
             continue
         try:
-            fast_result = run_file_intent(user_input)
+            fast_result = run_file_intent(user_input, execute=context.execute)
             if fast_result is None:
-                fast_result = run_fast_command(user_input)
+                fast_result = run_fast_command(user_input, execute=context.execute)
         except (KeyboardInterrupt, EOFError):
             print("\nAction cancelled.")
             continue
@@ -111,7 +124,7 @@ def main():
             continue
 
         try:
-            result = run_semantic(user_input, planner.classify, read_command)
+            result = run_semantic(user_input, planner.classify, read_command, execute=context.execute, context=context)
             print(f"\nveyl> {result}")
             print(f"[AI intent + Python | {perf_counter() - started:.2f}s elapsed, including confirmation]")
         except (KeyboardInterrupt, EOFError):
