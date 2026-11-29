@@ -163,14 +163,14 @@ def _validate(data):
     return source, dest
 
 
-def undo_action(undo_id, ask=input, show=print):
+def undo_action(undo_id, ask=input, show=print, require_confirmation=True):
     data = _load(undo_id)
     source, dest = _validate(data)
     if data["action"] == "copy_file":
         show(f"Undo copy: move {str(dest)!r} to the recycle bin (retention applies).")
     else:
         show(f"Move {str(dest)!r} back to {str(source)!r}.")
-    if ask("Type UNDO to confirm: ").strip() != "UNDO":
+    if require_confirmation and ask("Type UNDO to confirm: ").strip() != "UNDO":
         return "Undo cancelled."
     if _load(undo_id) != data or _validate(data) != (source, dest):
         raise PathDenied("Undo record changed after confirmation.")
