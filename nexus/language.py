@@ -4,6 +4,7 @@ Only recognized, complete grammar is executed. No fuzzy mutation commands,
 recursive filename guesses, or permission changes.
 """
 import re
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from .path_policy import AccessPolicy, DEFAULT_WORKSPACE, PathDenied
@@ -30,7 +31,14 @@ _PATTERN = re.compile(
 
 def normalize_read_command(text):
     """Exact read-only aliases; never normalize confirmation tokens or paths."""
-    return READ_ALIASES.get(" ".join(text.lower().split()), text)
+    normalized = " ".join(text.lower().split())
+    if normalized in READ_ALIASES:
+        return READ_ALIASES[normalized]
+    # Only a two-word near-match to this read-only command is eligible.
+    words = normalized.split()
+    if len(words) == 2 and words[1] == "bin" and SequenceMatcher(None, words[0], "recycle").ratio() >= 0.80:
+        return "recycle bin"
+    return text
 
 
 def _unquote(token):
@@ -55,6 +63,8 @@ def parse_file_intent(text, policy=None, workspace=None):
         return None
     verb, src, dest = match.group("verb", "src", "dest")
     verb = verb.lower()
+    if _unquote(src).lower() in {"all", "everything", "anything", "it", "them", "this", "that"}:
+        return None
     policy = AccessPolicy.load() if policy is None else policy
     workspace = DEFAULT_WORKSPACE if workspace is None else workspace
     source = _resolve(src, policy, verb != "copy", workspace)
@@ -69,6 +79,9 @@ def parse_file_intent(text, policy=None, workspace=None):
 
 
 def run_file_intent(text):
+    match = _PATTERN.fullmatch(text.strip())
+    if match and _unquote(match["src"]).lower() in {"all", "everything", "anything", "them"}:
+        return "Bulk operations are not supported. Please specify one file."
     try:
         call = parse_file_intent(text)
     except (PathDenied, OSError) as exc:
