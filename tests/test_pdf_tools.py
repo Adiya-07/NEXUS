@@ -139,3 +139,43 @@ class PdfTests(unittest.TestCase):
     def test_quoted_filename(self):
         (self.root / "my report.pdf").write_bytes(self.original)
         self.assertEqual(self.command('how many pages are in "my report.pdf"?'), "4 page(s).")
+
+    def test_create_find_and_insert(self):
+        self.assertIn("Saved:", self.command("create a PDF called blank.pdf with 4 blank pages"))
+        self.assertEqual(len(self.pages("blank.pdf")), 4)
+        (self.root / "college").mkdir()
+        self.source.rename(self.root / "college" / "report.pdf")
+        self.assertIn("college", self.command("find report.pdf"))
+        self.assertEqual(self.command("how many pages?"), "4 page(s).")
+        self.assertIn("Saved:", self.command("insert 2 blank pages after page 3"))
+        self.assertEqual(self.pages("college/report_inserted.pdf"), [(w, 0) for w in (100,200,300,300,300,400)])
+        self.assertIn("Saved:", self.command("add a blank page to the beginning"))
+        self.assertIn("Saved:", self.command("add 4 blank pages to blank.pdf"))
+        self.assertEqual(len(self.pages("blank_inserted.pdf")), 8)
+
+    def test_duplicate_selection_and_stale_reference(self):
+        folder = self.root / "college"
+        folder.mkdir()
+        duplicate = folder / "report.pdf"
+        duplicate.write_bytes(self.original)
+        self.assertIn("Which file", self.command("remove page 2 from report.pdf"))
+        self.confirm.assert_not_called()
+        duplicate.write_bytes(b"changed")
+        self.assertIn("changed", self.command("1"))
+        self.confirm.assert_not_called()
+        self.command("remove page 2 from report.pdf")
+        self.confirm.return_value = False
+        self.assertIn("declined", self.command("2"))
+
+    def test_semantic_pdf(self):
+        self.context.remember(self.source)
+        reply = run_pdf_command("turn the second page sideways clockwise", self.context.execute,
+                                self.context, self.policy, self.root,
+                                lambda _: '{"intent":"pdf_rotate","page":2,"angle":90,"target":"it"}')
+        self.assertIn("Saved:", reply)
+
+    def test_search_bound_and_suggestions(self):
+        from veyl.resolver import discover
+        with self.assertRaisesRegex(ValueError, "limit"):
+            discover("report.pdf", self.policy, self.root, limit=0)
+        self.assertIn("report.pdf", self.command("find reporr.pdf"))

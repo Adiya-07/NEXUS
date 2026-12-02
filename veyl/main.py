@@ -112,7 +112,7 @@ def main():
             print('No action taken. Please clarify your request.')
             continue
         try:
-            fast_result = run_pdf_command(user_input, context.execute, context=context)
+            fast_result = run_pdf_command(user_input, context.execute, context=context, classify=planner.classify_pdf)
             if fast_result is None:
                 fast_result = run_file_intent(user_input, execute=context.execute)
             if fast_result is None:

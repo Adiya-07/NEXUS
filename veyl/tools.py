@@ -65,6 +65,8 @@ def create_folder(path: str) -> str:
 def create_file(path: str) -> str:
     """Create a new empty regular file; never overwrite or create parents."""
     p = AccessPolicy.load().check(path, write=True)
+    if p.suffix.lower() == ".pdf":
+        return PDF_TOOLS["pdf_create"]["fn"](str(p))
     with p.open("xb"):
         pass
     return str(p)
