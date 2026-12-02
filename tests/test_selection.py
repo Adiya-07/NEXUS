@@ -36,7 +36,9 @@ class SelectionTests(unittest.TestCase):
         result = run_fast_command("yo find all .txt files", execute=self.context.execute)
         self.assertIn("2 accessible entries", result)
         self.assertEqual(self.context.resolve_many(), (self.a, self.b))
-        self.assertIn(str(self.a), self.context.handle("show those files"))
+        displayed = self.context.handle("show those files")
+        self.assertIn(repr(str(self.a)), displayed)
+        self.assertIn(repr(str(self.b)), displayed)
         self.assertEqual(self.context.handle("how many files?"), "2 selected file(s).")
 
     def test_singular_reference_refuses_multiple(self):
