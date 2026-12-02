@@ -1,5 +1,6 @@
 """Bounded, in-memory context derived only from verified executor outcomes."""
 import re
+import stat
 from pathlib import Path
 
 from .executor import execute_tool_call
@@ -8,6 +9,18 @@ from .undo import undo_action, _load, _validate, _fingerprint
 
 REFERENCE = re.compile(r"^(?:it|that file|this file|that|this)$", re.I)
 UNDO_REQUEST = re.compile(r"^(?:(?:yo|bro|bruh|please|hey)[ ,]+)*(?:undo(?: (?:that|it|that shit|the last action|my last action|what we just did|what i just did|what you just did|the last thing we did))?|put it back|revert (?:that|it|the last action))(?: (?:please|real quick|now))?[.!]?$", re.I)
+
+
+MAX_SELECTED_FILES = 100
+
+
+def _selection_identity(path):
+    """Cheap metadata snapshot, not a content hash or a filesystem lock."""
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not info.st_ino:
+        raise PathDenied("Selection requires identifiable regular files.")
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
+            info.st_ctime_ns, stat.S_IMODE(info.st_mode))
 
 
 class SessionContext:
@@ -19,13 +32,75 @@ class SessionContext:
         self.path = None
         self.fingerprint = None
         self.undo_id = None
+        self.selection = ()
+        self.selection_notice = "No active file selection. Search for files first."
+
+    def _remember_search(self, result):
+        """Store all verified results or none; never silently select a subset."""
+        if not isinstance(result, list):
+            self.selection_notice = "Search failed or returned invalid results. Search again."
+            return
+        if not result:
+            self.selection_notice = "No matching files in the last search."
+            return
+        if len(result) > MAX_SELECTED_FILES:
+            self.selection_notice = f"Too many matches to remember safely (limit {MAX_SELECTED_FILES}). Narrow your search."
+            return
+        try:
+            policy = AccessPolicy.load()
+            entries = []
+            seen = set()
+            for item in result:
+                if not isinstance(item, str):
+                    raise PathDenied("Invalid search result.")
+                path = policy.check(item)
+                if path in seen:
+                    raise PathDenied("Duplicate search result.")
+                seen.add(path)
+                entries.append((path, _selection_identity(path)))
+            self.selection = tuple(sorted(entries, key=lambda entry: (str(entry[0]).casefold(), str(entry[0]))))
+            self.selection_notice = ""
+        except (OSError, ValueError, RuntimeError, TypeError):
+            self.selection_notice = "Search results could not be verified. Search again."
+
+    def resolve_many(self, write=False):
+        """Revalidate the entire selected group; refuse partial or stale results."""
+        if not self.selection:
+            raise PathDenied(self.selection_notice)
+        try:
+            policy = AccessPolicy.load()
+            paths = []
+            for original, identity in self.selection:
+                path = policy.check(original, write=write)
+                if path != original or _selection_identity(path) != identity:
+                    raise PathDenied("A selected file changed. Search again.")
+                paths.append(path)
+            return tuple(paths)
+        except (OSError, ValueError, RuntimeError, TypeError):
+            self.selection = ()
+            self.selection_notice = "Selection is no longer valid. Search again."
+            raise
+
+    def describe_selection(self, count_only=False):
+        try:
+            paths = self.resolve_many()
+            header = f"{len(paths)} selected file(s)."
+            if count_only:
+                return header
+            return header + "\n" + "\n".join(repr(str(path)) for path in paths)
+        except (OSError, ValueError, RuntimeError, TypeError) as exc:
+            return f"Cannot use selection: {exc}"
 
     def execute(self, name, args):
         """Track the last successful single-file mutation; never parse model prose."""
-        # Failed writes must not leave a stale action eligible for implicit undo.
-        if name not in {"list_directory", "search_files"}:
+        # A new search supersedes the active reference, including implicit undo.
+        # Read-only directory listings preserve context; writes invalidate it.
+        if name != "list_directory":
             self.clear()
         outcome = self.executor(name, args)
+        if name == "search_files":
+            self._remember_search(outcome.get("result") if "error" not in outcome else None)
+            return outcome
         if "error" not in outcome and name in {"rename_file", "move_file", "copy_file"}:
             undo_id = outcome.get("undo_id")
             if isinstance(undo_id, str):
@@ -47,6 +122,11 @@ class SessionContext:
         return outcome
 
     def resolve(self, write=False):
+        if self.selection:
+            paths = self.resolve_many(write=write)
+            if len(paths) != 1:
+                raise PathDenied("Multiple files are selected. Specify one exact filename.")
+            return paths[0]
         if self.path is None:
             raise PathDenied("No unambiguous file in this session. Specify a filename.")
         try:
@@ -88,6 +168,12 @@ class SessionContext:
         if command in {"forget that", "clear context", "forget context"}:
             self.clear()
             return "Session context cleared."
+        if command in {"show selected files", "show those files", "list those files",
+                       "show these files", "where are those files", "where are they"}:
+            return self.describe_selection()
+        if command in {"how many files", "how many files are selected", "how many are selected",
+                       "how many did you find"}:
+            return self.describe_selection(count_only=True)
         if UNDO_REQUEST.fullmatch(raw) and not raw.endswith("?"):
             try:
                 return self.undo_latest(show=show)

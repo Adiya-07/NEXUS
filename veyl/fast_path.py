@@ -7,12 +7,17 @@ Anything ambiguous falls back to the AI planner.
 import re
 
 from .executor import execute_tool_call
+from .path_policy import DEFAULT_WORKSPACE
 
 # A single explicit path. Spaces must be quoted; relative paths and
 # implicit references (e.g. "that folder") are not fast-routed.
 _PATH = r"""(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"']+)"""
 _EXPLICIT = re.compile(r"^(?:[A-Za-z]:[/\\]|~[/\\]|/)")
 _NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
+_DEFAULT_SEARCH = re.compile(
+    r"(?:(?:yo|hey|bro|please)[, ]+)*find all \.?(?P<ext>[A-Za-z0-9]{1,12}) files",
+    re.I,
+)
 _PATTERNS = [
     (re.compile(rf"list (?:the )?contents of (?P<path>{_PATH})", re.I), "list_directory"),
     (re.compile(rf"list directory (?P<path>{_PATH})", re.I), "list_directory"),
@@ -24,6 +29,10 @@ _PATTERNS = [
 
 def parse_fast_command(text):
     """Return (tool name, arguments), or None for the AI route."""
+    default_search = _DEFAULT_SEARCH.fullmatch(text.strip())
+    if default_search:
+        return "search_files", {"directory": str(DEFAULT_WORKSPACE),
+                                "pattern": "*." + default_search["ext"], "recursive": True}
     for regex, tool in _PATTERNS:
         match = regex.fullmatch(text.strip())
         if not match:

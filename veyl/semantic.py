@@ -16,7 +16,7 @@ FIELDS = {"rename": ("target", "destination"), "move": ("target", "destination")
           "search": ("target", "destination")}
 INTENTS = set(FIELDS) | set(READ_COMMANDS) | {"clarify"}
 NEGATION = re.compile(r"\b(?:don't|do not|dont|never|cancel|stop|instead of|not)\b", re.I)
-BULK = re.compile(r"^(?:all|everything|anything|them|files|folders|every file)$", re.I)
+BULK = re.compile(r"^(?:all|everything|anything|them|files|folders|every file|those files|these files|both files|all files|all of them|both)$", re.I)
 REFERENCE = re.compile(r"^(?:it|that file|this file|that|this)$", re.I)
 PROMPT = """Classify the latest user request. Return only a JSON object with exactly
 three string fields: intent, target, destination. Intent must be one of:
