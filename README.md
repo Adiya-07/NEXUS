@@ -80,6 +80,10 @@ Use `find all .pdf files` to search the configured workspace recursively, or use
 
 Selections are in-memory and all-or-nothing (maximum 100 files), with fresh permission and file metadata checks before resolution. This is not a content hash, a filesystem lock or authorization for future bulk edits. Bulk mutations are not implemented.
 
+## Safe transformation foundation (internal)
+
+`editing.transform_file` stages a private working copy next to the approved destination, calls a trusted Python transformation and format validator, then publishes a new output without overwriting. It rechecks policy and input/output fingerprints before publication. The original is not passed to the editor. Temporary files are cleaned on ordinary failure or cancellation; abrupt process termination may leave staging directories. This helper is not yet a CLI command or GUI, does not register new tools, and requires the calling tool to obtain confirmation through the shared executor. It supports one input and one new output; multi-output transactions, persistent editor undo and crash recovery are future work. It is application-level protection, not a filesystem lock or OS sandbox.
+
 ## Access control
 
 The default workspace is ~/veyl_test for fresh installations; upgraded installations may retain ~/nexus_test. The CLI displays the active workspace. All other paths are denied unless explicitly approved.
