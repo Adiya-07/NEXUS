@@ -15,6 +15,7 @@ from pathlib import Path
 from datetime import datetime
 
 from .permissions import RiskTier
+from .registry import build_registry
 from .path_policy import AccessPolicy, PathDenied, prepare_paths, safe_path
 from .recovery import recoverable_delete
 
@@ -139,7 +140,7 @@ def delete_file(path: str) -> str:
 # Tool registry: name -> (function, risk tier, description for the LLM)
 # ---------------------------------------------------------------------------
 
-TOOL_REGISTRY = {
+FILESYSTEM_TOOLS = {
     "search_files": {
         "fn": search_files,
         "tier": RiskTier.READ_ONLY,
@@ -234,6 +235,9 @@ TOOL_REGISTRY = {
         },
     },
 }
+
+
+TOOL_REGISTRY = build_registry(("filesystem", FILESYSTEM_TOOLS))
 
 
 def claude_tool_schemas() -> list[dict]:

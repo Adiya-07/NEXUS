@@ -72,6 +72,8 @@ recycle bin
 
 Informal requests are interpreted by the local model. Exact commands may run entirely in Python. The CLI reports elapsed time, which may include user confirmation and model loading.
 
+Explicit empty-file creation in an existing named folder can use `create test.txt in backup`, or `yo create test.txt in nexus_test folder` when that is the configured workspace. The deterministic parser accepts the current workspace name, a simple direct child name, or an absolute folder path (quote spaces). It does not search for or guess folders. The common executor still validates the target and requests confirmation.
+
 ## Access control
 
 The default workspace is ~/veyl_test for fresh installations; upgraded installations may retain ~/nexus_test. The CLI displays the active workspace. All other paths are denied unless explicitly approved.
@@ -125,7 +127,7 @@ Fresh installations use ~/.veyl for application state. Existing ~/.nexus state a
 | session.py | Verified short-term file context |
 | validation.py, path_policy.py | Argument and filesystem authorization |
 | permissions.py, permission_commands.py | Risk tiers and direct user permission management |
-| executor.py, tools.py | Shared execution and whitelisted operations |
+| executor.py, tools.py, registry.py | Shared execution and explicitly grouped whitelisted operations |
 | recovery.py, undo.py | Recycle bin and reversal journal |
 | state.py | Installation compatibility and state paths |
 
@@ -149,9 +151,10 @@ The Windows release-candidate run completed 82 tests in 5.581 seconds: 81 passed
 
 - Phase 1: filesystem control.
 - Phase 1.5: hybrid routing, reliability, recovery, short-term context and performance.
-- Phase 2: application control.
-- Phase 3: screen understanding and memory.
-- Phase 4: voice and proactive assistance.
+- Phase 2: file transformation (PDF, conversion/compression, image, media) with on-demand interactive editing; no content generation.
+- Phase 3: application control.
+- Phase 4: screen understanding and memory.
+- Phase 5: voice and proactive assistance.
 - Long-term goal: a local AI-native desktop interaction layer.
 
 Never extend the tool registry with unrestricted shell commands or bypass the shared authorization layer.
