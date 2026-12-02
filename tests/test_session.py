@@ -56,6 +56,25 @@ class SessionTests(unittest.TestCase):
         self.assertIsNone(self.context.undo_id)
         self.assertEqual(list_undo()[0]["state"], "done")
 
+    def test_conversational_undo_what_we_just_did(self):
+        dest = self.rename()
+        self.assertIn(str(dest), self.context.handle("where is it now?"))
+        result = self.context.handle("undo what we just did", show=lambda _: None)
+        self.assertIn("Moved back", result)
+        self.assertTrue(self.file.exists())
+        self.assertFalse(dest.exists())
+        self.assertIn("No reversible action", self.context.handle("undo it"))
+
+    def test_conversational_undo_variants_are_narrow(self):
+        dest = self.rename()
+        for text in ("undo what we just did?", "undo what we just did and delete it",
+                     "undo what they did", "undo everything", "don't undo what we just did"):
+            with self.subTest(text=text):
+                self.assertIsNone(self.context.handle(text))
+        self.assertTrue(dest.exists())
+        self.assertIn("Moved back", self.context.handle("yo undo what you just did real quick",
+                                                        show=lambda _: None))
+
     def test_undo_does_not_fall_back_to_old_record(self):
         self.rename()
         self.context.clear()

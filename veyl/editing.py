@@ -1,0 +1,77 @@
+"""Internal non-destructive single-input/single-output editing transaction.
+
+Only trusted Python tool implementations may supply transform/validate callbacks.
+Callers must obtain user approval through the shared executor before invoking this
+helper. It is not a registered tool, sandbox, or arbitrary code execution API.
+"""
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+from .path_policy import AccessPolicy, PathDenied, safe_path
+from .publication import _publish_new
+from .undo import _fingerprint
+
+
+def _check_paths(source, destination):
+    policy = AccessPolicy.load()
+    source = policy.check(source)
+    destination = policy.check(destination, write=True)
+    policy.check(destination.parent, write=True)
+    if not source.is_file():
+        raise PathDenied("An existing regular input file is required.")
+    if not destination.parent.is_dir():
+        raise PathDenied("An existing approved output directory is required.")
+    if source == destination or destination.exists():
+        raise PathDenied("Choose a new output filename; overwriting is forbidden.")
+    return source, destination
+
+
+def transform_file(source, destination, transform, validate):
+    """Transform a staged snapshot; validate and publish a new output only.
+
+    transform(snapshot, output) must create and close a new output file.
+    validate(output) must return exactly True for a valid format/result.
+    Neither callback is supplied by an LLM. Originals are never passed to
+    the editing callback. A successful return is the canonical output path.
+    """
+    if not callable(transform) or not callable(validate):
+        raise TypeError("Trusted transform and validation callbacks are required.")
+    source, destination = _check_paths(source, destination)
+    before = _fingerprint(source)
+
+    # Work beside the destination so final publication is on the same volume.
+    # Temporary files are removed after ordinary success, failure or cancellation.
+    with tempfile.TemporaryDirectory(prefix=".veyl-edit-", dir=destination.parent) as tmp:
+        stage = safe_path(Path(tmp))
+        snapshot = stage / ("input" + source.suffix)
+        output = stage / ("output" + destination.suffix)
+        if _check_paths(source, destination) != (source, destination):
+            raise PathDenied("Input or output path changed.")
+        with source.open("rb") as original, snapshot.open("xb") as working:
+            shutil.copyfileobj(original, working)
+        if _fingerprint(source) != before or _fingerprint(snapshot)["sha256"] != before["sha256"]:
+            raise PathDenied("Input changed during staging.")
+
+        transform(snapshot, output)
+        # Reject links, directories and special files before format validation.
+        output = safe_path(output)
+        fingerprint = _fingerprint(output)
+        if validate(output) is not True:
+            raise PathDenied("Edited output failed validation.")
+        if _fingerprint(output) != fingerprint:
+            raise PathDenied("Output changed during validation.")
+        with output.open("r+b") as stream:
+            stream.flush()
+            os.fsync(stream.fileno())
+
+        # Re-read policy and verify source again after the potentially slow edit.
+        if _check_paths(source, destination) != (source, destination):
+            raise PathDenied("Input or output path changed.")
+        if _fingerprint(source) != before:
+            raise PathDenied("Original changed during editing. Output not saved.")
+        if _fingerprint(output) != fingerprint:
+            raise PathDenied("Staged output changed before saving.")
+        _publish_new(output, destination)
+        return str(destination)

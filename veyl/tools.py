@@ -15,6 +15,8 @@ from pathlib import Path
 from datetime import datetime
 
 from .permissions import RiskTier
+from .registry import build_registry
+from .publication import _publish_new
 from .path_policy import AccessPolicy, PathDenied, prepare_paths, safe_path
 from .recovery import recoverable_delete
 
@@ -65,15 +67,6 @@ def create_file(path: str) -> str:
     with p.open("xb"):
         pass
     return str(p)
-
-
-def _publish_new(source, destination):
-    """Publish a file without replacing an existing target."""
-    if os.name == "nt":
-        os.rename(source, destination)
-    else:
-        os.link(source, destination)
-        source.unlink()
 
 
 def _move_new(source, destination):
@@ -139,7 +132,7 @@ def delete_file(path: str) -> str:
 # Tool registry: name -> (function, risk tier, description for the LLM)
 # ---------------------------------------------------------------------------
 
-TOOL_REGISTRY = {
+FILESYSTEM_TOOLS = {
     "search_files": {
         "fn": search_files,
         "tier": RiskTier.READ_ONLY,
@@ -234,6 +227,9 @@ TOOL_REGISTRY = {
         },
     },
 }
+
+
+TOOL_REGISTRY = build_registry(("filesystem", FILESYSTEM_TOOLS))
 
 
 def claude_tool_schemas() -> list[dict]:
