@@ -7,7 +7,7 @@ from .path_policy import AccessPolicy, PathDenied
 from .undo import undo_action, _load, _validate, _fingerprint
 
 REFERENCE = re.compile(r"^(?:it|that file|this file|that|this)$", re.I)
-UNDO_REQUEST = re.compile(r"^(?:(?:yo|bro|bruh|please|hey)[ ,]+)*(?:undo(?: (?:that|it|that shit|the last action|my last action))?|put it back|revert (?:that|it|the last action))(?: (?:please|real quick|now))?[.!]?$", re.I)
+UNDO_REQUEST = re.compile(r"^(?:(?:yo|bro|bruh|please|hey)[ ,]+)*(?:undo(?: (?:that|it|that shit|the last action|my last action|what we just did|what i just did|what you just did|the last thing we did))?|put it back|revert (?:that|it|the last action))(?: (?:please|real quick|now))?[.!]?$", re.I)
 
 
 class SessionContext:
