@@ -10,6 +10,7 @@ executes anything directly, it only ever *proposes* a call to a tool
 function, and this layer decides what happens next.
 """
 
+from dataclasses import dataclass
 from enum import Enum
 
 
@@ -30,36 +31,55 @@ def describe_plan(action_name: str, args: dict) -> str:
     return f"{action_name}({arg_str})"
 
 
-def confirm(action_name: str, args: dict, tier: RiskTier) -> bool:
-    """
-    Ask the user for confirmation appropriate to the risk tier.
-    Returns True if the action is approved, False otherwise.
-    Raises PermissionDenied if the tier is BLOCKED.
-    """
-    plan_desc = describe_plan(action_name, args)
+@dataclass(frozen=True)
+class ConfirmationRequest:
+    """Immutable display data for a trusted terminal or GUI adapter."""
+    action: str
+    tier: RiskTier
+    plan: str
+    warning: str
+    prompt: str
 
+
+def _terminal_response(request):
+    if request.tier == RiskTier.DESTRUCTIVE:
+        print(f"\n⚠️  DESTRUCTIVE ACTION: {request.plan}")
+        print(request.warning)
+    else:
+        print(f"\nVEYL wants to: {request.plan}")
+    return input(request.prompt)
+
+
+def confirm(action_name: str, args: dict, tier: RiskTier, *, request_user=None) -> bool:
+    """Central approval rules. An optional trusted UI collects the user's text.
+
+    The UI is not allowed to select the risk tier or approve blocked tools.
+    Closing a dialog (None), a non-string response, or an incorrect token
+    refuses the action. The callback must not be supplied by the model.
+    """
+    plan = describe_plan(action_name, args)
     if tier == RiskTier.BLOCKED:
         raise PermissionDenied(
-            f"Action '{action_name}' is blocked by policy and cannot be executed: {plan_desc}"
+            f"Action '{action_name}' is blocked by policy and cannot be executed: {plan}"
         )
-
     if tier == RiskTier.READ_ONLY:
-        # Auto-run, but still tell the user what happened.
-        print(f"[auto] {plan_desc}")
+        if request_user is None:
+            print(f"[auto] {plan}")
         return True
-
     if tier == RiskTier.REVERSIBLE_WRITE:
-        print(f"\nVEYL wants to: {plan_desc}")
-        resp = input("Proceed? [y/N]: ").strip().lower()
-        return resp == "y"
-
-    if tier == RiskTier.DESTRUCTIVE:
-        print(f"\n⚠️  DESTRUCTIVE ACTION: {plan_desc}")
-        if action_name == "delete_file":
-            print("This moves the file to the recycle bin. Unpinned files expire automatically; restore is user-controlled.")
-        else:
-            print("This cannot be easily undone.")
-        resp = input(f"Type the action name '{action_name}' to confirm, or anything else to cancel: ").strip()
-        return resp == action_name
-
-    return False
+        request = ConfirmationRequest(action_name, tier, plan, "", "Proceed? [y/N]: ")
+    elif tier == RiskTier.DESTRUCTIVE:
+        warning = ("This moves the file to the recycle bin. Unpinned files expire automatically; restore is user-controlled."
+                   if action_name == "delete_file" else "This cannot be easily undone.")
+        request = ConfirmationRequest(
+            action_name, tier, plan, warning,
+            f"Type the action name '{action_name}' to confirm, or anything else to cancel: ")
+    else:
+        return False
+    respond = _terminal_response if request_user is None else request_user
+    response = respond(request)
+    if type(response) is not str:
+        return False
+    if tier == RiskTier.REVERSIBLE_WRITE:
+        return response.strip().lower() == "y"
+    return response.strip() == action_name

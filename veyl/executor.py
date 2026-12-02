@@ -7,15 +7,17 @@ for the history/undo view.
 import json
 from datetime import datetime
 from pathlib import Path
+from threading import Lock
 
 from .tools import TOOL_REGISTRY
 from .undo import capture_before, record_success
 from .path_policy import AccessPolicy, PathDenied, prepare_paths, safe_path
 from .state import STATE_DIR
 from .validation import ArgumentValidationError, validate_arguments
-from .permissions import confirm, PermissionDenied, describe_plan
+from .permissions import confirm, PermissionDenied, RiskTier, describe_plan
 
 LOG_PATH = STATE_DIR / "history.jsonl"
+_TOOL_LOCK = Lock()
 
 
 def _log(entry: dict) -> None:
@@ -28,12 +30,23 @@ def _log(entry: dict) -> None:
         print(f"Warning: action history could not be written: {exc}")
 
 
-def execute_tool_call(name: str, args: object) -> dict:
+def execute_tool_call(name: str, args: object, *, request_user=None) -> dict:
+    """Shared entry point for trusted CLI and future GUI callers.
+
+    An optional trusted frontend callback collects approval text. Only one
+    registered tool call may run at a time in this process, including its
+    confirmation. A busy or reentrant call fails without executing.
     """
-    Execute a single proposed tool call after passing it through the
-    permission layer. Returns a dict describing the outcome — this is what
-    gets sent back to Claude as the tool_result.
-    """
+    if not _TOOL_LOCK.acquire(blocking=False):
+        return {"error": "VEYL is busy with another tool call. Try again after it finishes."}
+    try:
+        return _execute_tool_call(name, args, request_user)
+    finally:
+        _TOOL_LOCK.release()
+
+
+def _execute_tool_call(name, args, request_user):
+    """Validate, authorize, execute and record a single registered action."""
     if not isinstance(name, str) or name not in TOOL_REGISTRY:
         return {"error": f"Unknown tool '{name}' — refusing to execute."}
 
@@ -60,7 +73,12 @@ def execute_tool_call(name: str, args: object) -> dict:
     plan_desc = describe_plan(name, args)
 
     try:
-        approved = confirm(name, args, tier)
+        if tier == RiskTier.BLOCKED:
+            raise PermissionDenied(f"Action '{name}' is blocked by policy.")
+        if request_user is None:
+            approved = confirm(name, args, tier)
+        else:
+            approved = confirm(name, args, tier, request_user=request_user)
     except PermissionDenied as e:
         _log({
             "timestamp": datetime.now().isoformat(),
@@ -70,7 +88,14 @@ def execute_tool_call(name: str, args: object) -> dict:
         })
         return {"error": str(e)}
 
-    if not approved:
+    except (EOFError, KeyboardInterrupt):
+        raise
+    except Exception as e:
+        _log({"timestamp": datetime.now().isoformat(), "action": plan_desc,
+              "status": "confirmation_error", "reason": str(e)})
+        return {"error": "Confirmation unavailable. No action taken."}
+
+    if approved is not True:
         _log({
             "timestamp": datetime.now().isoformat(),
             "action": plan_desc,

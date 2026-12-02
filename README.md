@@ -84,6 +84,10 @@ Selections are in-memory and all-or-nothing (maximum 100 files), with fresh perm
 
 `editing.transform_file` stages a private working copy next to the approved destination, calls a trusted Python transformation and format validator, then publishes a new output without overwriting. It rechecks policy and input/output fingerprints before publication. The original is not passed to the editor. Temporary files are cleaned on ordinary failure or cancellation; abrupt process termination may leave staging directories. This helper is not yet a CLI command or GUI, does not register new tools, and requires the calling tool to obtain confirmation through the shared executor. It supports one input and one new output; multi-output transactions, persistent editor undo and crash recovery are future work. It is application-level protection, not a filesystem lock or OS sandbox.
 
+## Shared frontend execution foundation (internal)
+
+The terminal and future graphical workspaces use `executor.execute_tool_call`. Trusted UI code may provide a `request_user` callback receiving an immutable `ConfirmationRequest` (action, risk tier, canonical plan, warning and prompt). It must return actual user-entered approval text or None when cancelled. The backend still enforces approval tokens, rejects blocked tools, validates arguments, rechecks permissions after approval, and records outcomes. No UI-specific code or new tool is installed. Registered tool calls are serialized per process using a non-blocking lock; overlapping calls are refused. This does not serialize direct recovery/permission/undo commands, other processes or session state, and does not replace the future shared editor controller.
+
 ## Access control
 
 The default workspace is ~/veyl_test for fresh installations; upgraded installations may retain ~/nexus_test. The CLI displays the active workspace. All other paths are denied unless explicitly approved.
@@ -137,7 +141,8 @@ Fresh installations use ~/.veyl for application state. Existing ~/.nexus state a
 | session.py | Verified short-term file context |
 | validation.py, path_policy.py | Argument and filesystem authorization |
 | permissions.py, permission_commands.py | Risk tiers and direct user permission management |
-| executor.py, tools.py, registry.py | Shared execution and explicitly grouped whitelisted operations |
+| executor.py, tools.py, registry.py | Shared execution, frontend approval adapter and explicitly grouped whitelisted operations |
+| editing.py, publication.py | Staged non-destructive transformation and no-replace output publication |
 | recovery.py, undo.py | Recycle bin and reversal journal |
 | state.py | Installation compatibility and state paths |
 
