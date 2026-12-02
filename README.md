@@ -1,6 +1,8 @@
 # VEYL — Local AI File Assistant
 
-Phase 1 & 1.5 | v0.1.0 release candidate
+Phase 2.0 | Foundation expansion (development)
+
+Latest published release: [v0.1.0 — Foundation Release](https://github.com/Adiya-07/VEYL/releases/tag/v0.1.0)
 
 VEYL is a local, natural-language computer assistant. Its first milestone focuses on filesystem control: the user describes an operation in ordinary language, and VEYL resolves the request into a restricted Python action.
 
@@ -72,11 +74,11 @@ recycle bin
 
 Informal requests are interpreted by the local model. Exact commands may run entirely in Python. The CLI reports elapsed time, which may include user confirmation and model loading.
 
-Explicit empty-file creation in an existing named folder can use `create test.txt in backup`, or `yo create test.txt in nexus_test folder` when that is the configured workspace. The deterministic parser accepts the current workspace name, a simple direct child name, or an absolute folder path (quote spaces). It does not search for or guess folders. The common executor still validates the target and requests confirmation.
+Explicit empty-file creation in an existing named folder can use `create test.txt in backup`, or `yo create test.txt in nexus_test folder` when that is the configured workspace. The deterministic parser accepts the current workspace name, a simple direct child name, or an absolute folder path (quote spaces). It does not search for or guess folders. Shorthand creation requires a filename with an extension; extensionless files require explicit wording such as `create a file called notes in backup`. The common executor still validates the target and requests confirmation.
 
 ## Multi-file session selection (Phase 2 foundation)
 
-Use `find all .pdf files` to search the configured workspace recursively, or use the existing explicit-path search. Then use `show those files` and `how many files` to inspect the selection. A search replaces the previous active reference and implicit undo pointer, but does not delete persistent undo records. A single search match may be referred to as "it"; multiple matches require an explicit filename for single-file operations. Directory listing preserves the selection; a subsequent write attempt or `forget that` clears it.
+Use `find all .pdf files` (including the dot before the extension) to search the configured workspace recursively, or use the existing explicit-path search. Then use `show those files` and `how many files` to inspect the selection. A search replaces the previous active reference and implicit undo pointer, but does not delete persistent undo records. A single search match may be referred to as "it"; multiple matches require an explicit filename for single-file operations. Directory listing preserves the selection; a subsequent write attempt or `forget that` clears it.
 
 Selections are in-memory and all-or-nothing (maximum 100 files), with fresh permission and file metadata checks before resolution. This is not a content hash, a filesystem lock or authorization for future bulk edits. Bulk mutations are not implemented.
 
@@ -152,7 +154,7 @@ Fresh installations use ~/.veyl for application state. Existing ~/.nexus state a
 python -m unittest discover -s tests -v
 ```
 
-The Windows release-candidate run completed 82 tests in 5.581 seconds: 81 passed, one skipped (symlink creation unavailable in the test environment). Manual Windows checks also demonstrated informal Qwen requests, contextual file operations and undo. These results do not establish complete security or universal model accuracy.
+The Windows release-candidate run completed 82 tests in 5.581 seconds: 81 passed, one skipped (symlink creation unavailable in the test environment). Manual Windows checks also demonstrated informal Qwen requests, contextual file operations and undo. The Phase 2.0 development suite subsequently completed a 136-test run successfully on Windows, as reported by the project maintainer; final parser regression checks are additional. These results do not establish complete security or universal model accuracy.
 
 ## Known limitations
 

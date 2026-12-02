@@ -56,6 +56,17 @@ class CreationTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(PathDenied):
                 self.parse(text)
 
+    def test_incomplete_creation_refused(self):
+        for text in ("create folder in backup", "create file in backup",
+                     "create directory in backup", "create a in backup",
+                     "create notes in backup"):
+            with self.subTest(text=text), self.assertRaises(PathDenied):
+                self.parse(text)
+
+    def test_explicit_extensionless_filename(self):
+        self.assertEqual(self.parse("create a file called notes in backup"),
+                         ("create_file", {"path": str(self.sub / "notes")}))
+
     def test_multiple_operations_not_fast_routed(self):
         self.assertIsNone(self.parse("create test.txt in backup and delete it"))
 

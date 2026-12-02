@@ -32,7 +32,7 @@ _PATTERN = re.compile(
 # Explicit empty-file creation in an existing, named or absolute folder.
 # Resolve the current workspace's name directly; never search other folders.
 _CREATE_IN = re.compile(
-    rf"(?:(?:yo|hey|bro|please)[, ]+)*create(?: (?:a )?file(?: called)?)? (?P<name>{_TOKEN}) (?:in|inside) (?P<folder>{_TOKEN})(?: folder)?",
+    rf"(?:(?:yo|hey|bro|please)[, ]+)*create(?P<explicit> (?:a )?file(?: called)?)? (?P<name>{_TOKEN}) (?:in|inside) (?P<folder>{_TOKEN})(?: folder)?",
     re.IGNORECASE,
 )
 
@@ -42,6 +42,10 @@ def _parse_create_in(match, policy, workspace):
     if (not _SIMPLE.fullmatch(name) or name in {".", ".."} or name.endswith(".")
             or name.casefold() in {"all", "everything", "anything", "it", "them", "this", "that", "files", "folders"}):
         raise PathDenied("Specify a single, simple filename without a path.")
+    if name.casefold() in {"file", "folder", "directory", "a", "an", "the"} and not match["explicit"]:
+        raise PathDenied("Specify the exact filename or folder name.")
+    if not match["explicit"] and not Path(name).suffix:
+        raise PathDenied("For an extensionless file, say 'create a file called NAME in FOLDER'.")
     folder = _unquote(match["folder"])
     workspace = Path(workspace)
     # Native path equality respects the operating system's case semantics.

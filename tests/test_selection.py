@@ -117,5 +117,10 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaises(PathDenied):
             self.context.resolve()
 
+    def test_generic_search_is_not_misread_as_extension(self):
+        for text in ("find all my files", "find all the files", "find all txt files"):
+            with self.subTest(text=text):
+                self.assertIsNone(parse_fast_command(text))
+
     def test_compound_request_not_fast_routed(self):
         self.assertIsNone(parse_fast_command("find all .txt files and delete them"))

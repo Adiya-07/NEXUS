@@ -15,7 +15,7 @@ _PATH = r"""(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"']+)"""
 _EXPLICIT = re.compile(r"^(?:[A-Za-z]:[/\\]|~[/\\]|/)")
 _NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
 _DEFAULT_SEARCH = re.compile(
-    r"(?:(?:yo|hey|bro|please)[, ]+)*find all \.?(?P<ext>[A-Za-z0-9]{1,12}) files",
+    r"(?:(?:yo|hey|bro|please)[, ]+)*find all \.(?P<ext>[A-Za-z0-9]{1,12}) files",
     re.I,
 )
 _PATTERNS = [
