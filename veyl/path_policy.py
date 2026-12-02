@@ -202,6 +202,20 @@ def prepare_paths(name, args, policy):
             pattern = args["pattern"]
             if any(c in pattern for c in "/\\:") or pattern in {".", "..", "**"}:
                 raise PathDenied("Use a filename pattern only, e.g. *.pdf.")
+    elif name in {"pdf_page_count", "pdf_rotate", "pdf_remove", "pdf_extract"}:
+        source = policy.check(args["source"])
+        _file(source)
+        if source.suffix.lower() != ".pdf":
+            raise PathDenied("Input must be a PDF.")
+        result["source"] = str(source)
+        if name != "pdf_page_count":
+            destination = policy.check(args["destination"], write=True)
+            policy.check(destination.parent, write=True)
+            _directory(destination.parent)
+            _new_target(destination)
+            if destination.suffix.lower() != ".pdf":
+                raise PathDenied("Output must have a .pdf extension.")
+            result["destination"] = str(destination)
     elif name == "create_folder":
         p = policy.check(args["path"], write=True)
         if p.exists():

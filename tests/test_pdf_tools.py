@@ -1,0 +1,141 @@
+"""PDF integration tests with generated, distinct-size blank pages."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch, Mock
+from pypdf import PdfReader, PdfWriter
+from veyl.executor import execute_tool_call
+from veyl.path_policy import AccessPolicy
+from veyl.pdf_commands import run_pdf_command
+from veyl.session import SessionContext
+
+
+class PdfTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(dir=Path.home())
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.source = self.root / "report.pdf"
+        self.make_pdf()
+        self.original = self.source.read_bytes()
+        self.policy = AccessPolicy({str(self.root): "read_write"})
+        self.confirm = Mock(return_value=True)
+        for mock in (patch("veyl.executor.AccessPolicy.load", return_value=self.policy),
+                     patch("veyl.executor.confirm", self.confirm),
+                     patch("veyl.executor._log")):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.context = SessionContext()
+
+    def make_pdf(self, widths=(100, 200, 300, 400), password=None):
+        writer = PdfWriter()
+        for width in widths:
+            writer.add_blank_page(width=width, height=500)
+        if password:
+            writer.encrypt(password)
+        with self.source.open("wb") as stream:
+            writer.write(stream)
+
+    def command(self, text):
+        return run_pdf_command(text, self.context.execute, self.context, self.policy, self.root)
+
+    def pages(self, name):
+        with (self.root / name).open("rb") as stream:
+            return [(int(p.mediabox.width), int(p.rotation)) for p in PdfReader(stream).pages]
+
+    def test_count(self):
+        self.assertEqual(self.command("yo how many pages are in report.pdf"), "4 page(s).")
+
+    def test_rotate(self):
+        self.assertIn("Saved:", self.command("rotate page 2 of report.pdf by 90 degrees"))
+        self.assertEqual(self.pages("report_rotated.pdf"), [(100, 0), (200, 90), (300, 0), (400, 0)])
+        self.assertEqual(self.source.read_bytes(), self.original)
+
+    def test_remove(self):
+        self.assertIn("Saved:", self.command("remove page 3 from report.pdf"))
+        self.assertEqual(self.pages("report_removed.pdf"), [(100, 0), (200, 0), (400, 0)])
+        self.assertEqual(self.source.read_bytes(), self.original)
+
+    def test_extract(self):
+        self.assertIn("Saved:", self.command("extract pages 2 to 3 from report.pdf save as extract.pdf"))
+        self.assertEqual(self.pages("extract.pdf"), [(200, 0), (300, 0)])
+        self.assertEqual(self.source.read_bytes(), self.original)
+
+    def test_followup(self):
+        self.command("remove page 3 from report.pdf")
+        self.assertEqual(self.context.resolve(), self.root / "report_removed.pdf")
+        self.assertEqual(self.command("how many pages are in it?"), "3 page(s).")
+
+    def test_decline(self):
+        self.confirm.return_value = False
+        self.assertIn("declined", self.command("remove page 2 from report.pdf"))
+        self.assertFalse((self.root / "report_removed.pdf").exists())
+
+    def test_invalid_page(self):
+        for page in (0, 5):
+            self.assertNotIn("Saved:", self.command(f"remove page {page} from report.pdf"))
+        self.assertFalse((self.root / "report_removed.pdf").exists())
+
+    def test_invalid_angle(self):
+        self.assertIn("Invalid arguments", self.command("rotate page 1 of report.pdf by 45 degrees"))
+        self.confirm.assert_not_called()
+
+    def test_invalid_range(self):
+        self.assertNotIn("Saved:", self.command("extract pages 4 to 2 from report.pdf"))
+        self.assertFalse((self.root / "report_extracted.pdf").exists())
+
+    def test_existing_output(self):
+        output = self.root / "report_removed.pdf"
+        output.write_bytes(b"existing")
+        self.assertIn("already exists", self.command("remove page 1 from report.pdf"))
+        self.assertEqual(output.read_bytes(), b"existing")
+
+    def test_same_output(self):
+        self.assertNotIn("Saved:", self.command("remove page 1 from report.pdf save as report.pdf"))
+        self.assertEqual(self.source.read_bytes(), self.original)
+
+    def test_read_only_source(self):
+        self.policy.rules[str(self.source)] = "read_only"
+        self.assertIn("Saved:", self.command("remove page 1 from report.pdf"))
+
+    def test_blocked_source(self):
+        self.policy.rules[str(self.source)] = "blocked"
+        self.assertNotIn("Saved:", self.command("remove page 1 from report.pdf"))
+        self.confirm.assert_not_called()
+
+    def test_blocked_output(self):
+        self.policy.rules[str(self.root / "report_removed.pdf")] = "blocked"
+        self.assertNotIn("Saved:", self.command("remove page 1 from report.pdf"))
+        self.confirm.assert_not_called()
+
+    def test_wrong_integer_type(self):
+        for page in (True, "1", 1.0):
+            result = execute_tool_call("pdf_remove", {"source": str(self.source),
+                "destination": str(self.root / "out.pdf"), "page": page})
+            self.assertIn("Invalid arguments", result["error"])
+
+    def test_wrong_extension(self):
+        self.assertNotIn("Saved:", self.command("remove page 1 from report.pdf save as out.txt"))
+        self.confirm.assert_not_called()
+
+    def test_corrupt_pdf(self):
+        self.source.write_bytes(b"not a pdf")
+        self.assertNotIn("Saved:", self.command("remove page 1 from report.pdf"))
+        self.assertFalse((self.root / "report_removed.pdf").exists())
+
+    def test_encrypted(self):
+        self.make_pdf(password="secret")
+        self.assertIn("Encrypted", self.command("remove page 1 from report.pdf"))
+
+    def test_only_page(self):
+        self.make_pdf(widths=(100,))
+        self.assertIn("only page", self.command("remove page 1 from report.pdf"))
+
+    def test_unsupported_edit(self):
+        self.assertIn("Unsupported PDF request", self.command("delete pages 1 and 3 from report.pdf"))
+        self.assertIsNone(self.command("delete report.pdf"))
+        self.confirm.assert_not_called()
+
+    def test_quoted_filename(self):
+        (self.root / "my report.pdf").write_bytes(self.original)
+        self.assertEqual(self.command('how many pages are in "my report.pdf"?'), "4 page(s).")

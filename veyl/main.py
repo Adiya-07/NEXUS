@@ -13,6 +13,7 @@ yet — see README.md for the roadmap.
 import sys
 from time import perf_counter, monotonic
 from .fast_path import run_fast_command
+from .pdf_commands import run_pdf_command
 from .ollama_planner import OllamaPlanner
 from .executor import execute_tool_call, print_history
 from .permission_commands import handle_permission
@@ -31,7 +32,7 @@ BANNER = r"""
    \ V /  | |___   | |  | |___
     \_/   |_____|  |_|  |_____|
 
-VEYL — Phase 1.5 (file operations only) — running locally via Ollama
+VEYL — Phase 2.1 (filesystem and basic PDF operations) — running locally via Ollama
 Type a request in plain English, 'history' for actions, or 'quit' to exit.
 """
 
@@ -111,7 +112,9 @@ def main():
             print('No action taken. Please clarify your request.')
             continue
         try:
-            fast_result = run_file_intent(user_input, execute=context.execute)
+            fast_result = run_pdf_command(user_input, context.execute, context=context)
+            if fast_result is None:
+                fast_result = run_file_intent(user_input, execute=context.execute)
             if fast_result is None:
                 fast_result = run_fast_command(user_input, execute=context.execute)
         except (KeyboardInterrupt, EOFError):

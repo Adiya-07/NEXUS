@@ -16,6 +16,7 @@ from datetime import datetime
 
 from .permissions import RiskTier
 from .registry import build_registry
+from .pdf_tools import PDF_TOOLS
 from .publication import _publish_new
 from .path_policy import AccessPolicy, PathDenied, prepare_paths, safe_path
 from .recovery import recoverable_delete
@@ -229,7 +230,7 @@ FILESYSTEM_TOOLS = {
 }
 
 
-TOOL_REGISTRY = build_registry(("filesystem", FILESYSTEM_TOOLS))
+TOOL_REGISTRY = build_registry(("filesystem", FILESYSTEM_TOOLS), ("pdf", PDF_TOOLS))
 
 
 def claude_tool_schemas() -> list[dict]:

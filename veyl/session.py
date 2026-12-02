@@ -95,7 +95,7 @@ class SessionContext:
         """Track the last successful single-file mutation; never parse model prose."""
         # A new search supersedes the active reference, including implicit undo.
         # Read-only directory listings preserve context; writes invalidate it.
-        if name != "list_directory":
+        if name not in {"list_directory", "pdf_page_count"}:
             self.clear()
         outcome = self.executor(name, args)
         if name == "search_files":
@@ -113,7 +113,7 @@ class SessionContext:
                     self.undo_id = undo_id
                 except (OSError, ValueError, RuntimeError, TypeError):
                     self.clear()
-        if "error" not in outcome and name == "create_file":
+        if "error" not in outcome and name in {"create_file", "pdf_rotate", "pdf_remove", "pdf_extract"}:
             try:
                 self.path = AccessPolicy.load().check(outcome["result"])
                 self.fingerprint = _fingerprint(self.path)
