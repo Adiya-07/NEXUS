@@ -133,8 +133,12 @@ def run_pdf_command(text, execute, context=None, policy=None, workspace=None, cl
             target = data.get("target") or "it"
             if target == "it" and re.search(r"\S+\.pdf\b", text, re.I):
                 raise ValueError("Specify the PDF named in the request.")
-            if target != "it" and (target.casefold() not in text.casefold() or '"' in target):
-                raise ValueError()
+            if target != "it":
+                # Match a complete filename token, including quoted paths with spaces.
+                tokens = [_unquote(item.group()).casefold()
+                          for item in re.finditer(_TOKEN, text.rstrip("?!"))]
+                if target.casefold() not in tokens or '"' in target:
+                    raise ValueError("Specify the exact PDF filename.")
             if data["intent"] == "pdf_rotate" and not re.search(r"clockwise|counterclockwise|degrees?|left|right", text, re.I):
                 return "Which direction should I rotate the page?"
             for key in ("page", "angle", "start", "end"):

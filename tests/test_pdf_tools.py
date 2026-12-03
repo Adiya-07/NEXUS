@@ -179,3 +179,10 @@ class PdfTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "limit"):
             discover("report.pdf", self.policy, self.root, limit=0)
         self.assertIn("report.pdf", self.command("find reporr.pdf"))
+
+    def test_classifier_cannot_select_a_filename_suffix(self):
+        reply = run_pdf_command("turn page two of annual-report.pdf clockwise",
+                                self.context.execute, self.context, self.policy, self.root,
+                                lambda _: '{"intent":"pdf_rotate","page":2,"angle":90,"target":"report.pdf"}')
+        self.assertIn("clarify", reply)
+        self.confirm.assert_not_called()
