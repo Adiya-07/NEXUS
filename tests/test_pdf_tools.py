@@ -186,3 +186,22 @@ class PdfTests(unittest.TestCase):
                                 lambda _: '{"intent":"pdf_rotate","page":2,"angle":90,"target":"report.pdf"}')
         self.assertIn("clarify", reply)
         self.confirm.assert_not_called()
+
+    def test_ordered_selection_rechecks_every_input_and_output(self):
+        from veyl.pdf_assembly import selection_state, recheck_selection
+        second = self.root / "second.pdf"
+        second.write_bytes(self.original)
+        output = self.root / "merged.pdf"
+        state = selection_state([second, self.source], [output])
+        self.assertEqual([path for path, _ in state[0]], [second, self.source])
+        recheck_selection(state)
+        with patch.object(AccessPolicy, "load", return_value=AccessPolicy({})):
+            with self.assertRaises(ValueError):
+                recheck_selection(state)
+        output.write_bytes(b"occupied")
+        with self.assertRaises(ValueError):
+            recheck_selection(state)
+        output.unlink()
+        self.source.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            recheck_selection(state)

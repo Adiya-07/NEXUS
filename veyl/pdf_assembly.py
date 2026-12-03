@@ -57,3 +57,26 @@ def stage_rearrange(snapshot, output, order):
                 or set(order) != set(range(1, len(pages) + 1))):
             raise PathDenied("List every page exactly once.")
         _write_pages(output, (pages[i - 1] for i in order))
+
+def selection_state(sources, destinations):
+    """Capture ordered identities and approved new output paths for confirmation."""
+    from .editing import _check_paths
+    from .session import _selection_identity
+
+    if not sources or not destinations:
+        raise PathDenied("Specify inputs and outputs.")
+    inputs = []
+    for source in sources:
+        checked, _ = _check_paths(source, destinations[0])
+        inputs.append((checked, _selection_identity(checked)))
+    outputs = tuple(_check_paths(inputs[0][0], path)[1] for path in destinations)
+    if len(set(outputs)) != len(outputs):
+        raise PathDenied("Each part requires a distinct output filename.")
+    return tuple(inputs), outputs
+
+
+def recheck_selection(state):
+    """Reload current policy and verify every identity before staging or publication."""
+    inputs, outputs = state
+    if selection_state([path for path, _ in inputs], outputs) != state:
+        raise PathDenied("A selected PDF changed. Select the inputs again.")
