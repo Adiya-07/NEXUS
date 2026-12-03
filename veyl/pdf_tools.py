@@ -31,12 +31,33 @@ def pdf_page_count(source):
         return len(_reader(stream).pages)
 
 
+def pdf_create(path, pages=1):
+    from tempfile import TemporaryDirectory
+    from .publication import _publish_new
+    policy = AccessPolicy.load()
+    target = policy.check(path, write=True)
+    policy.check(target.parent, write=True)
+    if target.suffix.lower() != ".pdf" or type(pages) is not int or not 1 <= pages <= MAX_PAGES:
+        raise PathDenied("Specify a PDF and a valid page count.")
+    with TemporaryDirectory(dir=target.parent) as folder:
+        staged = Path(folder) / "blank.pdf"
+        writer = PdfWriter()
+        for _ in range(pages):
+            writer.add_blank_page(width=612, height=792)
+        writer.write(staged)
+        with staged.open("rb") as stream:
+            if len(_reader(stream).pages) != pages:
+                raise PathDenied("PDF verification failed.")
+        _publish_new(staged, policy.check(target, write=True))
+    return str(target)
+
+
 def _signature(page):
     return (int(page.rotation) % 360, tuple(page.mediabox))
 
 
 def _export(source, destination, mode, first, last=None, angle=None):
-    name = {"rotate": "pdf_rotate", "remove": "pdf_remove", "extract": "pdf_extract"}[mode]
+    name = {"rotate": "pdf_rotate", "remove": "pdf_remove", "extract": "pdf_extract", "insert": "pdf_insert"}[mode]
     args = prepare_paths(name, {"source": source, "destination": destination}, AccessPolicy.load())
     _check_size(Path(args["source"]))
     expected = []
@@ -49,7 +70,14 @@ def _export(source, destination, mode, first, last=None, angle=None):
             if "/AcroForm" in root or "/Perms" in root:
                 raise PathDenied("Forms and certified PDFs are not supported for editing yet.")
             count = len(reader.pages)
-            if type(first) is not int or not 1 <= first <= count:
+            if mode == "insert":
+                if first == -1:
+                    position = count
+                else:
+                    position = first
+                if not 0 <= position <= count or not 1 <= last <= MAX_PAGES - count:
+                    raise PathDenied("Invalid insertion position or page count.")
+            elif type(first) is not int or not 1 <= first <= count:
                 raise PathDenied(f"Page number must be between 1 and {count}.")
             if mode == "extract":
                 if type(last) is not int or not first <= last <= count:
@@ -59,6 +87,8 @@ def _export(source, destination, mode, first, last=None, angle=None):
                 if count == 1:
                     raise PathDenied("Cannot remove the only page.")
                 indices = [i for i in range(count) if i != first - 1]
+            elif mode == "insert":
+                indices = range(count)
             else:
                 if type(angle) is not int or angle not in (90, 180, 270):
                     raise PathDenied("Use 90, 180 or 270 degrees clockwise.")
@@ -72,6 +102,11 @@ def _export(source, destination, mode, first, last=None, angle=None):
                 page = writer.add_page(original)
                 if rotate:
                     page.rotate(angle)
+            if mode == "insert":
+                box = reader.pages[max(0, position - 1)].mediabox
+                for offset in range(last):
+                    page = writer.insert_blank_page(width=box.width, height=box.height, index=position + offset)
+                    expected.insert(position + offset, _signature(page))
             with output.open("xb") as target:
                 writer.write(target)
 
@@ -81,6 +116,10 @@ def _export(source, destination, mode, first, last=None, angle=None):
             return bool(expected) and [_signature(p) for p in _reader(stream).pages] == expected
 
     return transform_file(args["source"], args["destination"], transform, validate)
+
+
+def pdf_insert(source, destination, position, pages):
+    return _export(source, destination, "insert", position, last=pages)
 
 
 def pdf_rotate(source, destination, page, angle):
@@ -105,6 +144,10 @@ def _entry(fn, tier, description, **properties):
 _PAGE = {"type": "integer", "minimum": 1, "maximum": MAX_PAGES}
 _DEST = {"type": "string"}
 PDF_TOOLS = {
+    "pdf_create": {"fn": pdf_create, "tier": RiskTier.REVERSIBLE_WRITE, "description": "Create a blank PDF.",
+                   "input_schema": {"type": "object", "properties": {"path": _DEST, "pages": _PAGE}, "required": ["path", "pages"]}},
+    "pdf_insert": _entry(pdf_insert, RiskTier.REVERSIBLE_WRITE, "Insert blank pages in an exported copy.",
+                         destination=_DEST, pages=_PAGE, position={"type":"integer","minimum":-1,"maximum":MAX_PAGES}),
     "pdf_page_count": _entry(pdf_page_count, RiskTier.READ_ONLY, "Count PDF pages."),
     "pdf_rotate": _entry(pdf_rotate, RiskTier.REVERSIBLE_WRITE, "Rotate one page clockwise in a new PDF.",
                          destination=_DEST, page=_PAGE, angle={"type": "integer", "enum": [90, 180, 270]}),
